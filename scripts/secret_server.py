@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-secret_server.py — 안전한 비밀 키 입력 서버
+secret_server.py — Secure secret input server
 
-사용법:
+Usage:
     python3 secret_server.py --config-key "env.FAL_KEY" --label "FAL_KEY"
     python3 secret_server.py --config-key "channels.discord.token" --label "Discord Token"
 
-동작:
-    1. 로컬 HTTP 서버 시작 (랜덤 포트)
-    2. cloudflared로 외부 HTTPS 터널 생성
-    3. TUNNELS.md에 터널 정보 기록
-    4. URL + 토큰 출력 (에이전트가 GW님께 전달)
-    5. 폼 제출 시 openclaw config set으로 저장
-    6. 서버 종료 + TUNNELS.md 항목 제거
+How it works:
+    1. Start a local HTTP server on a random port
+    2. Create an external HTTPS tunnel via cloudflared
+    3. Record tunnel info in TUNNELS.md
+    4. Output URL + token (agent forwards to user)
+    5. On form submission, save via `openclaw config set`
+    6. Shut down server + remove TUNNELS.md entry
 """
 
 import argparse
@@ -48,9 +48,9 @@ def find_free_port() -> int:
 
 
 def update_tunnels_md(action: str, service: str, port: int, url: str, token: str, label: str):
-    """TUNNELS.md에 터널 정보 추가 또는 제거."""
+    """Add or remove tunnel info from TUNNELS.md."""
     if not TUNNELS_MD.exists():
-        TUNNELS_MD.write_text("# TUNNELS.md — 활성 터널 현황\n\n에이전트가 관리하는 활성 Cloudflare 터널 목록.\n서버 종료 시 자동 제거됨.\n\n| 서비스 | 포트 | URL | 설명 |\n|-------|------|-----|------|\n")
+        TUNNELS_MD.write_text("# TUNNELS.md — Active Tunnels\n\nActive Cloudflare tunnels managed by the agent.\nAutomatically removed on server shutdown.\n\n| Service | Port | URL | Description |\n|---------|------|-----|-------------|\n")
 
     content = TUNNELS_MD.read_text()
 
@@ -66,7 +66,7 @@ def update_tunnels_md(action: str, service: str, port: int, url: str, token: str
 
 
 def start_cloudflare_tunnel(port: int) -> tuple[subprocess.Popen, str]:
-    """cloudflared 터널 시작, URL 반환."""
+    """Start a cloudflared tunnel and return the public URL."""
     proc = subprocess.Popen(
         ["cloudflared", "tunnel", "--url", f"http://localhost:{port}"],
         stdout=subprocess.PIPE,
@@ -96,7 +96,7 @@ def start_cloudflare_tunnel(port: int) -> tuple[subprocess.Popen, str]:
 
 def make_handler(token: str, config_key: str, label: str, shutdown_event: threading.Event, cleanup_fn=None):
     HTML_FORM = f"""<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>{label} 입력</title>
+<html><head><meta charset="utf-8"><title>Enter {label}</title>
 <style>
   body {{ font-family: -apple-system, sans-serif; max-width: 480px; margin: 80px auto; padding: 20px; background: #f5f5f5; }}
   .card {{ background: white; padding: 32px; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.1); }}
@@ -107,22 +107,22 @@ def make_handler(token: str, config_key: str, label: str, shutdown_event: thread
   .note {{ color: #888; font-size: 13px; margin-top: 12px; }}
 </style></head>
 <body><div class="card">
-<h2>🔑 {label} 입력</h2>
-<p>입력 후 즉시 저장되고 이 서버는 자동 종료됩니다.<br>Discord에 아무 내용도 남지 않습니다.</p>
+<h2>🔑 Enter {label}</h2>
+<p>Your value will be saved immediately and this server will shut down automatically.<br>Nothing is stored in chat history.</p>
 <form method="POST" action="/submit?token={token}">
-  <input type="password" name="value" placeholder="값을 입력하세요" autocomplete="off" autofocus required>
-  <button type="submit">저장하기</button>
+  <input type="password" name="value" placeholder="Enter your value" autocomplete="off" autofocus required>
+  <button type="submit">Save</button>
 </form>
-<p class="note">저장 경로: <code>{config_key}</code></p>
+<p class="note">Config path: <code>{config_key}</code></p>
 </div></body></html>"""
 
     HTML_DONE = """<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>저장 완료</title>
+<html><head><meta charset="utf-8"><title>Saved</title>
 <style>body{{font-family:-apple-system,sans-serif;text-align:center;margin-top:100px;color:#333}}</style></head>
-<body><h2>✅ 저장 완료!</h2><p>이 탭을 닫아주세요.</p></body></html>"""
+<body><h2>✅ Saved successfully!</h2><p>You can close this tab now.</p></body></html>"""
 
     HTML_ERROR = """<!DOCTYPE html>
-<html><body><h2>❌ 오류</h2><p>잘못된 요청입니다.</p></body></html>"""
+<html><body><h2>❌ Error</h2><p>Invalid request.</p></body></html>"""
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a): pass
@@ -155,7 +155,7 @@ def make_handler(token: str, config_key: str, label: str, shutdown_event: thread
                         shutdown_event.set()
                     else:
                         print(f"ERROR: {result.stderr}", file=sys.stderr, flush=True)
-                        self._respond(500, f"<h2>저장 실패</h2><pre>{result.stderr}</pre>")
+                        self._respond(500, f"<h2>Save failed</h2><pre>{result.stderr}</pre>")
                 else:
                     self._respond(400, HTML_ERROR)
             else:
