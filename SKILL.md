@@ -1,4 +1,9 @@
-# secret-input Skill
+---
+name: secretclaw
+description: Securely input API keys and sensitive values into OpenClaw without typing them in chat. Uses a local HTTP server + Cloudflare Tunnel to serve an HTTPS form. Use when registering API keys, tokens, passwords, or any sensitive config values.
+---
+
+# SecretClaw
 
 A skill for securely inputting secret keys and sensitive values without passing them through Discord or any chat channel.
 
